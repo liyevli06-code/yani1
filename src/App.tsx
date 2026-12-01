@@ -1,10 +1,11 @@
-"use client";
-
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { gsap } from "gsap";
 import ResultsTable, { SortKey, SortState } from "./components/ResultsTable";
-import { downloadCsv, downloadTxt } from "./components/export";
-import { calendarDiff } from "./components/time";
-import { FIX_SNIPPETS, FixTab } from "./components/fixsnippets";
+import SplitText from "./components/reactbits/SplitText";
+import ShinyText from "./components/reactbits/ShinyText";
+import { downloadCsv, downloadTxt } from "./lib/export";
+import { calendarDiff } from "./lib/time";
+import { FIX_SNIPPETS, FixTab } from "./lib/fixsnippets";
 import {
   Category,
   Discovered,
@@ -16,8 +17,10 @@ import {
   Wildcard,
   categorize,
   notableLabel,
-} from "./components/types";
-import { Lang, dictionaries, fill } from "./i18n";
+} from "./lib/types";
+import { Lang, dictionaries, fill } from "./lib/i18n";
+import { initSmoothScroll, ScrollTrigger } from "./lib/scroll";
+import "./App.css";
 
 type Phase = "idle" | "searching" | "done" | "error";
 type Filter = "all" | Exclude<Category, "pending">;
@@ -32,11 +35,11 @@ const HISTORY_MAX = 8;
 const THEME_KEY = "subscope-theme";
 
 const SAMPLE = [
-  { prefix: "api.", status: "200", dot: "bg-ok" },
-  { prefix: "blog.", status: "301", dot: "bg-redir" },
-  { prefix: "dev.", status: "403", dot: "bg-warn" },
-  { prefix: "mail.", status: "—", dot: "bg-ink-faint" },
-  { prefix: "staging.", status: "200", dot: "bg-ok" },
+  { prefix: "api.", status: "200", dot: "dot-ok" },
+  { prefix: "blog.", status: "301", dot: "dot-redir" },
+  { prefix: "dev.", status: "403", dot: "dot-warn" },
+  { prefix: "mail.", status: "—", dot: "dot-faint" },
+  { prefix: "staging.", status: "200", dot: "dot-ok" },
 ];
 
 function Mark() {
@@ -51,7 +54,7 @@ function Mark() {
   );
 }
 
-export default function Page() {
+export default function App() {
   const [lang, setLang] = useState<Lang>("en");
   const t = dictionaries[lang];
 
@@ -87,6 +90,39 @@ export default function Page() {
   const searchAbort = useRef<AbortController | null>(null);
   const probeAbort = useRef<AbortController | null>(null);
   const ipInfoRequested = useRef<Set<string>>(new Set());
+  const heroRef = useRef<HTMLDivElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
+
+  // One orchestrated entrance for the hero on first paint — GSAP + Lenis wired together,
+  // cleaned up with gsap.context() per the brief.
+  useEffect(() => {
+    const cleanupScroll = initSmoothScroll();
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        ".hero-reveal",
+        { opacity: 0, y: 22 },
+        { opacity: 1, y: 0, duration: 0.7, ease: "power3.out", stagger: 0.08 }
+      );
+    }, heroRef);
+    return () => {
+      ctx.revert();
+      cleanupScroll();
+    };
+  }, []);
+
+  // A single reveal for the results section each time a new search finishes.
+  useEffect(() => {
+    if (phase !== "done" || !resultsRef.current) return;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        ".results-reveal",
+        { opacity: 0, y: 18 },
+        { opacity: 1, y: 0, duration: 0.55, ease: "power2.out", stagger: 0.05 }
+      );
+      ScrollTrigger.refresh();
+    }, resultsRef);
+    return () => ctx.revert();
+  }, [phase, domain]);
 
   useEffect(() => {
     try {
@@ -400,8 +436,6 @@ export default function Page() {
     });
     const mul = sort.dir === "asc" ? 1 : -1;
     list.sort((a, b) => {
-      // Notable-by-name hosts (admin panels, internal tools, non-prod environments) stay
-      // pinned above the rest regardless of the chosen sort, so they're seen first.
       const notableDiff = Number(notableHosts.has(b.host)) - Number(notableHosts.has(a.host));
       if (notableDiff !== 0) return notableDiff;
       const pa = probes[a.host];
@@ -417,8 +451,7 @@ export default function Page() {
 
   const busy = phase === "searching";
   const progress = rows.length ? checkedCount / rows.length : 0;
-  const errorText =
-    errorKey === "invalid" ? t.errInvalid : errorKey === "noSources" ? t.errNoSources : t.errGeneric;
+  const errorText = errorKey === "invalid" ? t.errInvalid : errorKey === "noSources" ? t.errNoSources : t.errGeneric;
 
   const filters: { id: Filter; label: string }[] = [
     { id: "all", label: t.filterAll },
@@ -429,23 +462,28 @@ export default function Page() {
   ];
 
   return (
-    <div className="mx-auto max-w-6xl px-5 pb-24 sm:px-8">
-      <header className="print:hidden sticky top-0 z-10 -mx-5 flex items-center justify-between border-b border-ink/10 bg-paper/85 px-5 py-4 backdrop-blur sm:-mx-8 sm:px-8">
-        <div className="flex items-center gap-2.5">
+    <div className="container">
+      <header className="no-print app-header">
+        <div className="app-header-brand">
           <Mark />
-          <span className="text-lg font-bold tracking-tight">SubScope</span>
+          <span className="app-header-title">SubScope</span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="app-header-controls">
           <button
             type="button"
             onClick={() => setTheme((v) => (v === "light" ? "dark" : "light"))}
             aria-label={theme === "light" ? t.darkMode : t.lightMode}
             title={theme === "light" ? t.darkMode : t.lightMode}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-ink/10 bg-surface/70 text-ink-soft transition-colors hover:text-ink"
+            className="icon-btn"
           >
             {theme === "light" ? (
               <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M8 1v2M8 13v2M15 8h-2M3 8H1M12.7 3.3l-1.4 1.4M4.7 11.3l-1.4 1.4M12.7 12.7l-1.4-1.4M4.7 4.7 3.3 3.3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                <path
+                  d="M8 1v2M8 13v2M15 8h-2M3 8H1M12.7 3.3l-1.4 1.4M4.7 11.3l-1.4 1.4M12.7 12.7l-1.4-1.4M4.7 4.7 3.3 3.3"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                />
                 <circle cx="8" cy="8" r="3.2" fill="currentColor" />
               </svg>
             ) : (
@@ -458,22 +496,18 @@ export default function Page() {
             type="button"
             onClick={() => setBatchMode((v) => !v)}
             aria-pressed={batchMode}
-            className={`rounded-full border px-3 py-1.5 text-[13px] font-semibold transition-colors ${
-              batchMode ? "border-ink bg-ink text-paper" : "border-ink/10 bg-surface/70 text-ink-soft hover:text-ink"
-            }`}
+            className={`pill-btn ${batchMode ? "pill-btn-active" : ""}`}
           >
             {t.batchToggle}
           </button>
-          <div className="flex gap-1 rounded-full border border-ink/10 bg-surface/70 p-1 text-sm" role="group" aria-label="Language">
+          <div className="lang-switch" role="group" aria-label="Language">
             {(["en", "az"] as Lang[]).map((code) => (
               <button
                 key={code}
                 type="button"
                 onClick={() => setLang(code)}
                 aria-pressed={lang === code}
-                className={`rounded-full px-2.5 py-1 font-semibold transition-colors ${
-                  lang === code ? "bg-ink text-paper" : "text-ink-soft hover:text-ink"
-                }`}
+                className={`lang-switch-btn ${lang === code ? "lang-switch-btn-active" : ""}`}
               >
                 {code === "en" ? "EN" : "AZ"}
               </button>
@@ -483,46 +517,37 @@ export default function Page() {
       </header>
 
       {batchMode && (
-        <section className="print:hidden mt-6 rounded-xl border border-line bg-surface p-5 shadow-sm">
+        <section className="no-print card batch-panel">
           <textarea
             value={batchInput}
             onChange={(e) => setBatchInput(e.target.value)}
             placeholder={t.batchPlaceholder}
             rows={4}
-            className="w-full rounded-lg border border-ink/20 bg-paper px-3 py-2 font-mono text-sm"
+            className="input batch-textarea mono"
           />
-          <div className="mt-3 flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => void runBatch()}
-              disabled={batchRunning || !batchInput.trim()}
-              className="rounded-lg bg-signal px-4 py-2 text-sm font-bold text-white shadow-sm transition-colors hover:bg-signal-dark disabled:cursor-not-allowed disabled:opacity-60"
-            >
+          <div className="batch-actions">
+            <button type="button" onClick={() => void runBatch()} disabled={batchRunning || !batchInput.trim()} className="btn btn-signal">
               {batchRunning ? fill(t.batchRunning, batchProgress) : t.batchRun}
             </button>
           </div>
           {batchResults.length > 0 && (
-            <table className="mt-4 w-full border-collapse text-sm">
+            <table className="batch-table">
               <thead>
-                <tr className="border-b border-line text-left text-ink-soft">
-                  <th className="py-2 pr-4 font-semibold">{t.batchColDomain}</th>
-                  <th className="py-2 pr-4 font-semibold">{t.batchColFound}</th>
-                  <th className="py-2 pr-4 font-semibold">{t.batchColNotable}</th>
-                  <th className="py-2" />
+                <tr>
+                  <th>{t.batchColDomain}</th>
+                  <th>{t.batchColFound}</th>
+                  <th>{t.batchColNotable}</th>
+                  <th />
                 </tr>
               </thead>
               <tbody>
                 {batchResults.map((r) => (
-                  <tr key={r.domain} className="border-b border-line/60">
-                    <td className="py-2 pr-4 font-mono">{r.domain}</td>
-                    <td className="py-2 pr-4 tabular-nums">{r.found}</td>
-                    <td className="py-2 pr-4 tabular-nums">{r.notable}</td>
-                    <td className="py-2 text-right">
-                      <button
-                        type="button"
-                        onClick={() => openBatchDomain(r.domain)}
-                        className="font-semibold text-signal underline underline-offset-2"
-                      >
+                  <tr key={r.domain}>
+                    <td className="mono">{r.domain}</td>
+                    <td>{r.found}</td>
+                    <td>{r.notable}</td>
+                    <td className="batch-open-cell">
+                      <button type="button" onClick={() => openBatchDomain(r.domain)} className="batch-open-btn">
                         {t.batchOpen}
                       </button>
                     </td>
@@ -534,22 +559,14 @@ export default function Page() {
         </section>
       )}
 
-      <section className="print:hidden relative grid items-center gap-12 pb-12 pt-14 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] lg:pt-20">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -left-24 -top-16 -z-10 h-[26rem] w-[26rem] rounded-full bg-signal/[0.08] blur-[90px]"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-10 top-24 -z-10 hidden h-72 w-72 rounded-full bg-redir/[0.07] blur-[80px] lg:block"
-        />
-        <div>
-          <h1 className="max-w-[16ch] text-[2.6rem] font-extrabold leading-[1.02] tracking-[-0.035em] sm:text-6xl lg:text-[4.25rem]">
-            {t.headline}
+      <section className="no-print hero" ref={heroRef}>
+        <div className="hero-main">
+          <h1 className="hero-headline hero-reveal">
+            <SplitText text={t.headline} as="span" />
           </h1>
-          <p className="mt-5 max-w-[52ch] text-lg leading-relaxed text-ink-soft">{t.lead}</p>
+          <p className="hero-lead text-soft hero-reveal">{t.lead}</p>
 
-          <form onSubmit={onSubmit} className="mt-9 flex flex-col gap-3 sm:flex-row" noValidate>
+          <form onSubmit={onSubmit} className="hero-form hero-reveal" noValidate>
             <label htmlFor="domain" className="sr-only">
               {t.inputLabel}
             </label>
@@ -565,20 +582,16 @@ export default function Page() {
               placeholder={t.placeholder}
               aria-invalid={phase === "error" && errorKey === "invalid"}
               aria-describedby={phase === "error" ? "search-error" : undefined}
-              className="h-14 min-w-0 flex-1 rounded-xl border-2 border-ink bg-surface px-4 font-mono text-lg shadow-sm placeholder:text-ink-faint/70 focus:shadow-md"
+              className="hero-input mono"
             />
-            <button
-              type="submit"
-              disabled={busy || !input.trim()}
-              className="h-14 rounded-xl bg-signal px-7 text-base font-bold text-white shadow-sm transition-colors hover:bg-signal-dark hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none"
-            >
+            <button type="submit" disabled={busy || !input.trim()} className="btn btn-signal hero-submit">
               {busy ? t.searching : t.search}
             </button>
           </form>
 
           {history.length > 0 && phase !== "searching" && (
-            <div className="mt-4 flex flex-wrap items-center gap-1.5 text-[13px]">
-              <span className="text-ink-faint">{t.historyLabel}:</span>
+            <div className="history-row hero-reveal">
+              <span className="text-faint">{t.historyLabel}:</span>
               {history.map((d) => (
                 <button
                   key={d}
@@ -587,50 +600,48 @@ export default function Page() {
                     setInput(d);
                     void runSearch(d);
                   }}
-                  className="rounded-full border border-ink/15 bg-surface/70 px-2.5 py-1 font-mono text-ink-soft transition-colors hover:border-ink hover:text-ink"
+                  className="history-chip mono"
                 >
                   {d}
                 </button>
               ))}
-              <button
-                type="button"
-                onClick={clearHistory}
-                className="px-1.5 py-1 text-ink-faint underline underline-offset-2 hover:text-ink-soft"
-              >
+              <button type="button" onClick={clearHistory} className="history-clear">
                 {t.historyClear}
               </button>
             </div>
           )}
 
-          <div className="mt-4 min-h-[1.5rem]" aria-live="polite">
+          <div className="hero-status" aria-live="polite">
             {busy && (
               <div>
-                <div className="h-[3px] w-full overflow-hidden rounded-full bg-line">
-                  <div className="sweep h-full w-1/4 rounded-full bg-signal" />
+                <div className="sweep-bar">
+                  <span />
                 </div>
-                <p className="mt-2 text-sm text-ink-soft">{t.searchingNote}</p>
+                <p className="hero-status-note text-soft">{t.searchingNote}</p>
               </div>
             )}
             {phase === "error" && (
-              <p id="search-error" role="alert" className="text-sm font-medium text-bad">
+              <p id="search-error" role="alert" className="text-bad hero-error">
                 {errorText}
               </p>
             )}
           </div>
         </div>
 
-        <div className="hidden lg:block" aria-hidden="true">
-          <div className="rounded-xl border border-line bg-surface/60 p-5 shadow-sm">
-            <p className="text-sm text-ink-faint">{t.sampleLabel}</p>
-            <ul className="mt-3 divide-y divide-line font-mono text-[13.5px]">
+        <div className="hero-sample hero-reveal" aria-hidden="true">
+          <div className="card sample-card">
+            <p className="text-faint sample-label">
+              <ShinyText text={t.sampleLabel} speed={5} />
+            </p>
+            <ul className="sample-list mono">
               {SAMPLE.map((s) => (
-                <li key={s.prefix} className="flex items-center justify-between py-2.5">
+                <li key={s.prefix}>
                   <span>
-                    <span className="font-semibold">{s.prefix}</span>
-                    <span className="text-ink-faint">example.com</span>
+                    <span className="sample-prefix">{s.prefix}</span>
+                    <span className="text-faint">example.com</span>
                   </span>
-                  <span className="inline-flex items-center gap-2 text-[13px] font-medium">
-                    <span className={`h-2 w-2 rounded-full ${s.dot}`} />
+                  <span className="sample-status">
+                    <span className={`dot ${s.dot}`} />
                     {s.status}
                   </span>
                 </li>
@@ -641,11 +652,11 @@ export default function Page() {
       </section>
 
       {phase === "done" && (
-        <section aria-label={domain} className="border-t-2 border-ink pt-7">
-          <div className="flex flex-wrap items-stretch justify-between gap-4">
-            <div className="flex min-w-0 flex-1 flex-wrap gap-3">
-              <div className="flex items-center rounded-xl border border-ink/10 bg-surface px-4 py-3 shadow-sm">
-                <h2 className="truncate font-mono text-lg font-semibold tracking-tight">{domain}</h2>
+        <section aria-label={domain} className="results" ref={resultsRef}>
+          <div className="results-top results-reveal">
+            <div className="results-top-left">
+              <div className="card domain-pill">
+                <h2 className="domain-pill-text mono">{domain}</h2>
               </div>
               {[
                 [t.statFound, rows.length.toLocaleString()],
@@ -653,103 +664,65 @@ export default function Page() {
                 [t.statIps, stats.ips.toLocaleString()],
                 [t.statTime, `${(tookMs / 1000).toFixed(1)} ${t.seconds}`],
               ].map(([label, value]) => (
-                <div key={label} className="rounded-xl border border-line bg-surface px-4 py-2.5 shadow-sm">
-                  <dt className="text-[12px] text-ink-soft">{label}</dt>
-                  <dd className="text-xl font-bold tabular-nums tracking-tight">{value}</dd>
+                <div key={label} className="card stat-tile">
+                  <dt className="stat-label text-soft">{label}</dt>
+                  <dd className="stat-value">{value}</dd>
                 </div>
               ))}
               {cached && (
-                <div
-                  title={t.cachedNote}
-                  className="flex items-center rounded-xl border border-line bg-surface px-3 py-2.5 text-[12px] font-medium text-ink-faint shadow-sm"
-                >
+                <div title={t.cachedNote} className="card cached-pill text-faint">
                   {t.cachedNote}
                 </div>
               )}
             </div>
-            <div className="print:hidden flex gap-2">
-              <button
-                type="button"
-                disabled={view.length === 0}
-                title={t.exportHint}
-                onClick={() => downloadCsv(domain, view, probes)}
-                className="rounded-xl bg-ink px-4 py-2.5 text-sm font-semibold text-paper shadow-sm transition-colors hover:bg-ink-soft disabled:opacity-50 disabled:shadow-none"
-              >
+            <div className="no-print results-actions">
+              <button type="button" disabled={view.length === 0} title={t.exportHint} onClick={() => downloadCsv(domain, view, probes)} className="btn btn-ink">
                 {t.exportCsv}
               </button>
-              <button
-                type="button"
-                disabled={view.length === 0}
-                title={t.exportHint}
-                onClick={() => downloadTxt(domain, view)}
-                className="rounded-xl border border-ink bg-surface px-4 py-2.5 text-sm font-semibold shadow-sm transition-colors hover:bg-ink hover:text-paper disabled:opacity-50 disabled:shadow-none"
-              >
+              <button type="button" disabled={view.length === 0} title={t.exportHint} onClick={() => downloadTxt(domain, view)} className="btn btn-outline">
                 {t.exportTxt}
               </button>
-              <button
-                type="button"
-                disabled={view.length === 0}
-                title={t.exportHint}
-                onClick={exportPdf}
-                className="rounded-xl border border-ink bg-surface px-4 py-2.5 text-sm font-semibold shadow-sm transition-colors hover:bg-ink hover:text-paper disabled:opacity-50 disabled:shadow-none"
-              >
+              <button type="button" disabled={view.length === 0} title={t.exportHint} onClick={exportPdf} className="btn btn-outline">
                 {t.exportPdf}
               </button>
             </div>
           </div>
 
           {registration && (
-            <div className="mt-5 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 shadow-sm">
-              <span className="text-[13px] font-semibold text-ink-soft">{t.domainExpiryTitle}</span>
+            <div className="card registration-card results-reveal">
+              <span className="registration-title text-soft">{t.domainExpiryTitle}</span>
               {registration.expiresAt && now ? (
                 (() => {
                   const diff = calendarDiff(new Date(registration.expiresAt as string), now);
-                  if (!diff) return <span className="text-ink-faint">{t.domainExpiryUnknown}</span>;
-                  if (diff.past) {
-                    return <span className="font-semibold text-bad">{t.domainExpiryExpired}</span>;
-                  }
+                  if (!diff) return <span className="text-faint">{t.domainExpiryUnknown}</span>;
+                  if (diff.past) return <span className="text-bad registration-expired">{t.domainExpiryExpired}</span>;
                   const urgent = diff.years === 0 && diff.months === 0 && diff.days < 30;
                   return (
                     <>
-                      <span
-                        className={`font-mono text-[13px] font-medium ${urgent ? "text-bad" : "text-ink"}`}
-                        title={new Date(registration.expiresAt).toLocaleString()}
-                      >
-                        {fill(t.timeYears, { n: diff.years })} {fill(t.timeMonths, { n: diff.months })}{" "}
-                        {fill(t.timeDays, { n: diff.days })} {fill(t.timeHours, { n: diff.hours })}{" "}
-                        {fill(t.timeMinutes, { n: diff.minutes })}
+                      <span className={`mono registration-countdown ${urgent ? "text-bad" : ""}`} title={new Date(registration.expiresAt).toLocaleString()}>
+                        {fill(t.timeYears, { n: diff.years })} {fill(t.timeMonths, { n: diff.months })} {fill(t.timeDays, { n: diff.days })}{" "}
+                        {fill(t.timeHours, { n: diff.hours })} {fill(t.timeMinutes, { n: diff.minutes })}
                       </span>
-                      <span className="text-[13px] text-ink-soft">{t.domainExpiryRemaining}</span>
-                      {registration.registrar && (
-                        <span className="text-[13px] text-ink-faint">
-                          {fill(t.domainExpiryRegistrar, { name: registration.registrar })}
-                        </span>
-                      )}
+                      <span className="text-soft registration-remaining">{t.domainExpiryRemaining}</span>
+                      {registration.registrar && <span className="text-faint">{fill(t.domainExpiryRegistrar, { name: registration.registrar })}</span>}
                     </>
                   );
                 })()
               ) : (
-                <span className="text-[13px] text-ink-faint">{t.domainExpiryUnknown}</span>
+                <span className="text-faint">{t.domainExpiryUnknown}</span>
               )}
             </div>
           )}
 
-          <p className="mt-5 flex flex-wrap items-center gap-x-1.5 gap-y-2 text-[13px] leading-relaxed text-ink-soft">
-            <span className="font-semibold text-ink">{t.sources}:</span>
+          <p className="sources-list results-reveal text-soft">
+            <span className="sources-list-label">{t.sources}:</span>
             {reports.map((r) =>
               r.ok ? (
-                <span
-                  key={r.name}
-                  className="rounded-full border border-line bg-surface px-2.5 py-0.5 font-medium text-ink-soft"
-                >
-                  {r.name} <span className="font-mono text-ink-faint">{r.count.toLocaleString()}</span>
+                <span key={r.name} className="pill source-pill">
+                  {r.name} <span className="mono text-faint">{r.count.toLocaleString()}</span>
                 </span>
               ) : (
-                <span
-                  key={r.name}
-                  title={r.error}
-                  className="rounded-full border border-warn/30 bg-warn/10 px-2.5 py-0.5 font-medium text-warn"
-                >
+                <span key={r.name} title={r.error} className="pill source-pill-failed">
                   {r.name} ({t.sourceFailed})
                 </span>
               )
@@ -757,50 +730,36 @@ export default function Page() {
           </p>
 
           {wildcard?.detected && (
-            <div className="mt-6 rounded-xl border border-bad/30 bg-bad/[0.06] p-5">
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-bad" aria-hidden="true" />
-                <h3 className="text-sm font-bold tracking-tight text-bad">{t.wildcardTitle}</h3>
+            <div className="card warning-card results-reveal">
+              <div className="warning-card-head">
+                <span className="dot dot-bad" aria-hidden="true" />
+                <h3 className="warning-card-title text-bad">{t.wildcardTitle}</h3>
               </div>
-              <p className="mt-1.5 max-w-[68ch] text-[13px] leading-relaxed text-ink-soft">{t.wildcardHint}</p>
+              <p className="warning-card-body text-soft">{t.wildcardHint}</p>
             </div>
           )}
 
           {notable.length > 0 && (
-            <div className="mt-7 rounded-xl border border-signal/30 bg-signal/[0.06] p-5">
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-signal" aria-hidden="true" />
-                <h3 className="text-sm font-bold tracking-tight">
-                  {t.notableTitle} <span className="font-mono font-normal text-ink-faint">{notable.length}</span>
+            <div className="card notable-card results-reveal">
+              <div className="notable-card-head">
+                <span className="dot dot-signal" aria-hidden="true" />
+                <h3 className="notable-card-title">
+                  {t.notableTitle} <span className="mono text-faint notable-count">{notable.length}</span>
                 </h3>
               </div>
-              <p className="mt-1.5 max-w-[62ch] text-[13px] leading-relaxed text-ink-soft">{t.notableHint}</p>
-              <ul className="mt-3.5 flex flex-wrap gap-2">
+              <p className="notable-card-body text-soft">{t.notableHint}</p>
+              <ul className="notable-list">
                 {notable.map(({ row, label }) => {
                   const probe = probes[row.host];
                   const cat = categorize(probe);
                   const dot =
-                    cat === "live"
-                      ? "bg-ok"
-                      : cat === "client"
-                      ? "bg-warn"
-                      : cat === "server"
-                      ? "bg-bad"
-                      : cat === "none"
-                      ? "bg-ink-faint"
-                      : "bg-line";
+                    cat === "live" ? "dot-ok" : cat === "client" ? "dot-warn" : cat === "server" ? "dot-bad" : cat === "none" ? "dot-faint" : "dot-line";
                   return (
                     <li key={row.host}>
-                      <a
-                        href={`https://${row.host}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title={t.notableTooltip}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-ink/15 bg-surface px-3 py-1.5 font-mono text-[13px] font-medium text-ink shadow-sm transition-colors hover:border-signal hover:text-signal"
-                      >
-                        <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden="true" />
+                      <a href={`https://${row.host}`} target="_blank" rel="noopener noreferrer" title={t.notableTooltip} className="notable-chip mono">
+                        <span className={`dot dot-sm ${dot}`} aria-hidden="true" />
                         {label}
-                        <span className="text-ink-faint">.{domain}</span>
+                        <span className="text-faint">.{domain}</span>
                       </a>
                     </li>
                   );
@@ -810,58 +769,46 @@ export default function Page() {
           )}
 
           {rows.length > 0 && (
-            <div className="print:hidden mt-7 rounded-xl border border-line bg-surface p-5 shadow-sm">
-              <h3 className="text-sm font-bold tracking-tight">{t.fixTitle}</h3>
-              <p className="mt-1.5 max-w-[66ch] text-[13px] leading-relaxed text-ink-soft">{t.fixHint}</p>
-              <div className="mt-3.5 flex items-center gap-2">
-                <div className="flex gap-1 rounded-full border border-line bg-paper p-1 text-[13px]" role="group">
+            <div className="no-print card fix-card results-reveal">
+              <h3 className="fix-card-title">{t.fixTitle}</h3>
+              <p className="fix-card-body text-soft">{t.fixHint}</p>
+              <div className="fix-card-controls">
+                <div className="fix-tabs" role="group">
                   {(["nginx", "apache", "nextjs"] as FixTab[]).map((tab) => (
                     <button
                       key={tab}
                       type="button"
                       onClick={() => setFixTab(tab)}
                       aria-pressed={fixTab === tab}
-                      className={`rounded-full px-3 py-1 font-semibold transition-colors ${
-                        fixTab === tab ? "bg-ink text-paper" : "text-ink-soft hover:text-ink"
-                      }`}
+                      className={`fix-tab-btn ${fixTab === tab ? "fix-tab-btn-active" : ""}`}
                     >
                       {tab === "nginx" ? t.fixTabNginx : tab === "apache" ? t.fixTabApache : t.fixTabNextjs}
                     </button>
                   ))}
                 </div>
-                <button
-                  type="button"
-                  onClick={copyFixSnippet}
-                  className="ml-auto rounded-lg border border-ink/20 px-3 py-1.5 text-[13px] font-semibold text-ink-soft transition-colors hover:border-ink hover:text-ink"
-                >
+                <button type="button" onClick={copyFixSnippet} className="fix-copy-btn">
                   {fixCopied ? t.fixCopied : t.fixCopy}
                 </button>
               </div>
-              <pre className="mt-3 overflow-x-auto rounded-lg border border-line bg-paper p-4 font-mono text-[12.5px] leading-relaxed text-ink-soft">
-                {FIX_SNIPPETS[fixTab]}
-              </pre>
+              <pre className="fix-snippet mono">{FIX_SNIPPETS[fixTab]}</pre>
             </div>
           )}
 
           {(clusters.ipGroups.length > 0 || clusters.faviconGroups.length > 0) && (
-            <div className="mt-7 rounded-xl border border-line bg-surface p-5 shadow-sm">
-              <h3 className="text-sm font-bold tracking-tight">{t.clustersTitle}</h3>
-              <p className="mt-1.5 max-w-[62ch] text-[13px] leading-relaxed text-ink-soft">{t.clustersHint}</p>
-              <div className="mt-3.5 flex flex-col gap-2.5">
+            <div className="card clusters-card results-reveal">
+              <h3 className="clusters-card-title">{t.clustersTitle}</h3>
+              <p className="clusters-card-body text-soft">{t.clustersHint}</p>
+              <div className="clusters-list">
                 {clusters.ipGroups.map(([ip, hosts]) => (
-                  <div key={`ip-${ip}`} className="text-[13px]">
-                    <span className="mr-2 rounded-full border border-line bg-paper px-2.5 py-1 font-mono text-ink-soft">
-                      {fill(t.clusterByIp, { ip })}
-                    </span>
-                    <span className="text-ink-faint">{hosts.join(", ")}</span>
+                  <div key={`ip-${ip}`} className="cluster-row">
+                    <span className="pill cluster-pill mono">{fill(t.clusterByIp, { ip })}</span>
+                    <span className="text-faint">{hosts.join(", ")}</span>
                   </div>
                 ))}
                 {clusters.faviconGroups.map(([hash, hosts]) => (
-                  <div key={`fav-${hash}`} className="text-[13px]">
-                    <span className="mr-2 rounded-full border border-line bg-paper px-2.5 py-1 font-mono text-ink-soft">
-                      {t.clusterByFavicon}
-                    </span>
-                    <span className="text-ink-faint">{hosts.join(", ")}</span>
+                  <div key={`fav-${hash}`} className="cluster-row">
+                    <span className="pill cluster-pill mono">{t.clusterByFavicon}</span>
+                    <span className="text-faint">{hosts.join(", ")}</span>
                   </div>
                 ))}
               </div>
@@ -869,8 +816,8 @@ export default function Page() {
           )}
 
           {rows.length > 0 && (
-            <div className="mt-6" aria-live="polite">
-              <div className="flex items-center justify-between gap-4 text-sm text-ink-soft">
+            <div className="progress-block results-reveal" aria-live="polite">
+              <div className="progress-row text-soft">
                 <span>
                   {checking
                     ? fill(t.checking, { n: checkedCount, total: rows.length })
@@ -879,31 +826,22 @@ export default function Page() {
                     : fill(t.stopped, { n: checkedCount, total: rows.length })}
                 </span>
                 {checking && (
-                  <button type="button" onClick={stopChecking} className="font-semibold text-ink underline underline-offset-4">
+                  <button type="button" onClick={stopChecking} className="progress-stop-btn">
                     {t.stop}
                   </button>
                 )}
               </div>
-              <div
-                className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-line"
-                role="progressbar"
-                aria-valuemin={0}
-                aria-valuemax={rows.length}
-                aria-valuenow={checkedCount}
-              >
-                <div
-                  className="h-full rounded-full bg-ink transition-[width] duration-300"
-                  style={{ width: `${progress * 100}%` }}
-                />
+              <div className="progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={rows.length} aria-valuenow={checkedCount}>
+                <div className="progress-fill" style={{ width: `${progress * 100}%` }} />
               </div>
             </div>
           )}
 
           {rows.length === 0 ? (
-            <p className="py-14 text-ink-soft">{fill(t.empty, { domain })}</p>
+            <p className="empty-note text-soft results-reveal">{fill(t.empty, { domain })}</p>
           ) : (
             <>
-              <div className="print:hidden mt-7 flex flex-wrap items-center gap-3">
+              <div className="no-print filter-row results-reveal">
                 <label htmlFor="filter" className="sr-only">
                   {t.filterPlaceholder}
                 </label>
@@ -916,9 +854,9 @@ export default function Page() {
                     setVisible(PAGE_SIZE);
                   }}
                   placeholder={t.filterPlaceholder}
-                  className="h-10 w-full rounded-lg border border-ink/30 bg-surface px-3 font-mono text-sm shadow-sm sm:w-64"
+                  className="input filter-input mono"
                 />
-                <div className="flex flex-wrap gap-2">
+                <div className="filter-chips">
                   {filters.map((f) => (
                     <button
                       key={f.id}
@@ -928,14 +866,10 @@ export default function Page() {
                         setFilter(f.id);
                         setVisible(PAGE_SIZE);
                       }}
-                      className={`rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition-colors ${
-                        filter === f.id
-                          ? "border-ink bg-ink text-paper shadow-sm"
-                          : "border-ink/20 bg-surface text-ink-soft hover:border-ink hover:text-ink"
-                      }`}
+                      className={`filter-chip ${filter === f.id ? "filter-chip-active" : ""}`}
                     >
                       {f.label}
-                      <span className="ml-1.5 font-mono font-normal opacity-70">{stats.counts[f.id]}</span>
+                      <span className="filter-chip-count">{stats.counts[f.id]}</span>
                     </button>
                   ))}
                   <button
@@ -945,22 +879,18 @@ export default function Page() {
                       setHideEmpty((v) => !v);
                       setVisible(PAGE_SIZE);
                     }}
-                    className={`rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition-colors ${
-                      hideEmpty
-                        ? "border-ink bg-ink text-paper shadow-sm"
-                        : "border-ink/20 bg-surface text-ink-soft hover:border-ink hover:text-ink"
-                    }`}
+                    className={`filter-chip ${hideEmpty ? "filter-chip-active" : ""}`}
                   >
                     {t.colHideEmpty}
                   </button>
                 </div>
               </div>
 
-              <div className="mt-4">
+              <div className="results-table-wrap results-reveal">
                 {view.length === 0 ? (
-                  <p className="py-12 text-ink-soft">{t.noMatch}</p>
+                  <p className="empty-note text-soft">{t.noMatch}</p>
                 ) : (
-                  <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
+                  <div className="card table-card">
                     <ResultsTable
                       rows={view}
                       probes={probes}
@@ -982,11 +912,11 @@ export default function Page() {
       )}
 
       {(phase === "idle" || phase === "error") && (
-        <section className="grid gap-5 border-t border-line pt-10 md:grid-cols-3">
+        <section className="notes-grid">
           {t.notes.map((note) => (
-            <div key={note.title} className="rounded-xl border border-line bg-surface/60 p-5">
-              <h2 className="text-base font-bold tracking-tight">{note.title}</h2>
-              <p className="mt-2 max-w-[44ch] text-[15px] leading-relaxed text-ink-soft">{note.body}</p>
+            <div key={note.title} className="card note-card">
+              <h2 className="note-title">{note.title}</h2>
+              <p className="note-body text-soft">{note.body}</p>
             </div>
           ))}
         </section>
