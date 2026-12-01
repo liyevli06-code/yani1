@@ -1,15 +1,21 @@
-import type { NextRequest } from "next/server";
-
 type Bucket = { count: number; resetAt: number };
 
 const buckets = new Map<string, Bucket>();
 let lastSweep = 0;
 
+type HeaderSource = { headers?: Record<string, string | string[] | undefined> };
+
+function headerValue(req: HeaderSource, name: string): string | null {
+  const value = req.headers?.[name];
+  if (Array.isArray(value)) return value[0] ?? null;
+  return value ?? null;
+}
+
 /** Best-effort client IP. On Vercel the platform sets x-forwarded-for / x-real-ip. */
-export function clientIp(req: NextRequest): string {
-  const forwarded = req.headers.get("x-forwarded-for");
+export function clientIp(req: HeaderSource): string {
+  const forwarded = headerValue(req, "x-forwarded-for");
   if (forwarded) return forwarded.split(",")[0].trim();
-  return req.headers.get("x-real-ip") ?? "unknown";
+  return headerValue(req, "x-real-ip") ?? "unknown";
 }
 
 /**

@@ -1,0 +1,38 @@
+.shiny-text {
+  background: linear-gradient(
+    120deg,
+    rgba(var(--c-ink-faint), 0.55) 40%,
+    rgba(var(--c-ink), 1) 50%,
+    rgba(var(--c-ink-faint), 0.55) 60%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shiny-sweep linear infinite;
+}
+
+.shiny-text-disabled {
+  animation: none;
+  -webkit-background-clip: initial;
+  background-clip: initial;
+  color: rgb(var(--c-ink-faint));
+}
+
+@keyframes shiny-sweep {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shiny-text {
+    animation: none;
+    -webkit-background-clip: initial;
+    background-clip: initial;
+    color: rgb(var(--c-ink-faint));
+  }
+}
