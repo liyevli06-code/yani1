@@ -44,12 +44,12 @@ const SAMPLE = [
 
 function Mark() {
   return (
-    <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true">
-      <rect x="1" y="1" width="24" height="24" rx="5" fill="#0B1F33" />
-      <circle cx="7.5" cy="7.5" r="2" fill="#EEF1F3" />
-      <path d="M7.5 9.5v9h4.5M7.5 13.5H12" stroke="#EEF1F3" strokeWidth="1.5" strokeLinecap="round" />
-      <circle cx="15" cy="13.5" r="1.8" fill="#EEF1F3" />
-      <circle cx="15" cy="18.5" r="1.8" fill="#C84A04" />
+    <svg width="22" height="22" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+      <rect x="1" y="1" width="24" height="24" rx="2" stroke="#5C686A" />
+      <circle cx="7.5" cy="7.5" r="2" fill="#E1E3DF" />
+      <path d="M7.5 9.5v9h4.5M7.5 13.5H12" stroke="#E1E3DF" strokeWidth="1.5" strokeLinecap="round" />
+      <circle cx="15" cy="13.5" r="1.8" fill="#E1E3DF" />
+      <circle cx="15" cy="18.5" r="1.8" fill="#FFA32A" />
     </svg>
   );
 }
@@ -92,6 +92,7 @@ export default function App() {
   const ipInfoRequested = useRef<Set<string>>(new Set());
   const heroRef = useRef<HTMLDivElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
+  const scanFillRef = useRef<HTMLDivElement>(null);
 
   // One orchestrated entrance for the hero on first paint — GSAP + Lenis wired together,
   // cleaned up with gsap.context() per the brief.
@@ -108,6 +109,31 @@ export default function App() {
       ctx.revert();
       cleanupScroll();
     };
+  }, []);
+
+  // Decorative scroll-progress indicator in the fixed side rail — a single
+  // scrub-synced ScrollTrigger tied to page scroll, purely visual (aria-hidden,
+  // no state), fulfilling the brief's "GSAP + ScrollTrigger + Lenis" stack with
+  // one deliberate scroll-linked moment rather than scattered effects.
+  useEffect(() => {
+    const ctx = gsap.context(() => {
+      if (!scanFillRef.current) return;
+      gsap.fromTo(
+        scanFillRef.current,
+        { scaleY: 0 },
+        {
+          scaleY: 1,
+          ease: "none",
+          scrollTrigger: {
+            trigger: document.body,
+            start: "top top",
+            end: "bottom bottom",
+            scrub: 0.3,
+          },
+        }
+      );
+    });
+    return () => ctx.revert();
   }, []);
 
   // A single reveal for the results section each time a new search finishes.
@@ -463,6 +489,12 @@ export default function App() {
 
   return (
     <div className="container">
+      <div className="scan-rail no-print" aria-hidden="true">
+        <div className="scan-rail-track">
+          <div className="scan-rail-fill" ref={scanFillRef} />
+        </div>
+      </div>
+
       <header className="no-print app-header">
         <div className="app-header-brand">
           <Mark />
