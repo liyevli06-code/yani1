@@ -14,6 +14,12 @@ export type SourceName =
   | "SecurityTrails"
   | "Common names (DNS)";
 
+// Serverless functions run under a hard wall-clock budget. Every source is capped to this,
+// run in parallel via Promise.allSettled below, so one slow or overloaded source (crt.sh in
+// particular) can never block — or blow past the platform's own timeout for — the whole
+// request. A source that misses the cap just reports as failed; the others still return.
+const SOURCE_TIMEOUT_MS = 9000;
+
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("timeout")), ms);
@@ -85,14 +91,11 @@ const SOURCES: Source[] = [
     name: "crt.sh",
     enabled: () => true,
     run: async (domain) => {
+      // crt.sh is notoriously slow for busy domains; a single bounded attempt (capped by the
+      // shared SOURCE_TIMEOUT_MS race below) beats a sequential retry that could double the
+      // wait past the platform's own function timeout.
       const url = `https://crt.sh/?q=%25.${encodeURIComponent(domain)}&output=json`;
-      let rows: { name_value: string }[];
-      try {
-        rows = await fetchJson<{ name_value: string }[]>(url, {}, 22000);
-      } catch {
-        // crt.sh is often overloaded; one retry usually succeeds.
-        rows = await fetchJson<{ name_value: string }[]>(url, {}, 22000);
-      }
+      const rows = await fetchJson<{ name_value: string }[]>(url, {}, SOURCE_TIMEOUT_MS);
       return { hosts: rows.flatMap((r) => r.name_value.split("\n")) };
     },
   },
@@ -208,7 +211,7 @@ export type Discovered = { host: string; sources: SourceName[] };
 
 export async function discoverSubdomains(domain: string) {
   const active = SOURCES.filter((s) => s.enabled());
-  const settled = await Promise.allSettled(active.map((s) => s.run(domain)));
+  const settled = await Promise.allSettled(active.map((s) => withTimeout(s.run(domain), SOURCE_TIMEOUT_MS)));
 
   const found = new Map<string, Set<SourceName>>();
   const reports: SourceReport[] = [];
