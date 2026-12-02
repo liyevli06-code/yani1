@@ -1,0 +1,4 @@
+.magnet-wrap {
+  display: inline-flex;
+  will-change: transform;
+}

@@ -3,6 +3,8 @@ import { gsap } from "gsap";
 import ResultsTable, { SortKey, SortState } from "./components/ResultsTable";
 import SplitText from "./components/reactbits/SplitText";
 import ShinyText from "./components/reactbits/ShinyText";
+import CountUp from "./components/reactbits/CountUp";
+import Magnet from "./components/reactbits/Magnet";
 import { downloadCsv, downloadTxt } from "./lib/export";
 import { calendarDiff } from "./lib/time";
 import { FIX_SNIPPETS, FixTab } from "./lib/fixsnippets";
@@ -98,12 +100,22 @@ export default function App() {
   // cleaned up with gsap.context() per the brief.
   useEffect(() => {
     const cleanupScroll = initSmoothScroll();
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const ctx = gsap.context(() => {
       gsap.fromTo(
         ".hero-reveal",
         { opacity: 0, y: 22 },
         { opacity: 1, y: 0, duration: 0.7, ease: "power3.out", stagger: 0.08 }
       );
+      // A slow Lenis-smoothed parallax drift on the console panel as the hero scrolls by —
+      // one small, deliberate scroll-linked touch rather than motion on every element.
+      if (!reduceMotion) {
+        gsap.to(".hero-sample", {
+          yPercent: -8,
+          ease: "none",
+          scrollTrigger: { trigger: heroRef.current, start: "top top", end: "bottom top", scrub: 0.4 },
+        });
+      }
     }, heroRef);
     return () => {
       ctx.revert();
@@ -136,15 +148,25 @@ export default function App() {
     return () => ctx.revert();
   }, []);
 
-  // A single reveal for the results section each time a new search finishes.
+  // Each results block reveals as it scrolls into view — a real ScrollTrigger.batch, not a
+  // single fade fired by React state, so scrolling down the results page is itself the
+  // animation trigger.
   useEffect(() => {
     if (phase !== "done" || !resultsRef.current) return;
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const ctx = gsap.context(() => {
-      gsap.fromTo(
-        ".results-reveal",
-        { opacity: 0, y: 18 },
-        { opacity: 1, y: 0, duration: 0.55, ease: "power2.out", stagger: 0.05 }
-      );
+      const els = gsap.utils.toArray<HTMLElement>(".results-reveal");
+      if (reduceMotion) {
+        gsap.set(els, { opacity: 1, y: 0 });
+        return;
+      }
+      gsap.set(els, { opacity: 0, y: 18 });
+      ScrollTrigger.batch(els, {
+        start: "top 92%",
+        once: true,
+        onEnter: (batch) =>
+          gsap.to(batch, { opacity: 1, y: 0, duration: 0.55, ease: "power2.out", stagger: 0.06, overwrite: true }),
+      });
       ScrollTrigger.refresh();
     }, resultsRef);
     return () => ctx.revert();
@@ -479,6 +501,13 @@ export default function App() {
   const progress = rows.length ? checkedCount / rows.length : 0;
   const errorText = errorKey === "invalid" ? t.errInvalid : errorKey === "noSources" ? t.errNoSources : t.errGeneric;
 
+  const statDefs: { label: string; value: number; format: (n: number) => string }[] = [
+    { label: t.statFound, value: rows.length, format: (n) => Math.round(n).toLocaleString() },
+    { label: t.statResponding, value: stats.responding, format: (n) => Math.round(n).toLocaleString() },
+    { label: t.statIps, value: stats.ips, format: (n) => Math.round(n).toLocaleString() },
+    { label: t.statTime, value: tookMs / 1000, format: (n) => `${n.toFixed(1)} ${t.seconds}` },
+  ];
+
   const filters: { id: Filter; label: string }[] = [
     { id: "all", label: t.filterAll },
     { id: "live", label: t.filterLive },
@@ -616,9 +645,11 @@ export default function App() {
               aria-describedby={phase === "error" ? "search-error" : undefined}
               className="hero-input mono"
             />
-            <button type="submit" disabled={busy || !input.trim()} className="btn btn-signal hero-submit">
-              {busy ? t.searching : t.search}
-            </button>
+            <Magnet strength={16} className="hero-submit-magnet">
+              <button type="submit" disabled={busy || !input.trim()} className="btn btn-signal hero-submit">
+                {busy ? t.searching : t.search}
+              </button>
+            </Magnet>
           </form>
 
           {history.length > 0 && phase !== "searching" && (
@@ -690,15 +721,12 @@ export default function App() {
               <div className="card domain-pill">
                 <h2 className="domain-pill-text mono">{domain}</h2>
               </div>
-              {[
-                [t.statFound, rows.length.toLocaleString()],
-                [t.statResponding, stats.responding.toLocaleString()],
-                [t.statIps, stats.ips.toLocaleString()],
-                [t.statTime, `${(tookMs / 1000).toFixed(1)} ${t.seconds}`],
-              ].map(([label, value]) => (
-                <div key={label} className="card stat-tile">
-                  <dt className="stat-label text-soft">{label}</dt>
-                  <dd className="stat-value">{value}</dd>
+              {statDefs.map((s) => (
+                <div key={s.label} className="card stat-tile">
+                  <dt className="stat-label text-soft">{s.label}</dt>
+                  <dd className="stat-value">
+                    <CountUp value={s.value} format={s.format} />
+                  </dd>
                 </div>
               ))}
               {cached && (

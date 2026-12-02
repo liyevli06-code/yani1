@@ -216,8 +216,17 @@
 .hero-input:focus-visible {
   border-bottom-color: rgb(var(--c-signal));
 }
+.hero-submit-magnet {
+  width: 100%;
+}
+@media (min-width: 640px) {
+  .hero-submit-magnet {
+    width: auto;
+  }
+}
 .hero-submit {
   height: 3rem;
+  width: 100%;
   border-radius: var(--radius-sm);
   padding: 0 1.75rem;
   font-size: 0.9rem;
