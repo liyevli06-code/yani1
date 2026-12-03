@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { isValidHostname } from "../lib/net";
-import { probeHost } from "../lib/probe";
-import { clientIp, rateLimit } from "../lib/ratelimit";
+import { isValidHostname } from "../lib/net.js";
+import { probeHost } from "../lib/probe.js";
+import { clientIp, rateLimit } from "../lib/ratelimit.js";
 
 export const config = { maxDuration: 60 };
 

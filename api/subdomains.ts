@@ -1,9 +1,9 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { cacheGet, cacheSet } from "../lib/cache";
-import { checkWildcardDns, normalizeDomain } from "../lib/net";
-import { discoverSubdomains, Discovered, SourceReport } from "../lib/sources";
-import { clientIp, rateLimit } from "../lib/ratelimit";
-import { DomainExpiry, lookupDomainExpiry } from "../lib/whois";
+import { cacheGet, cacheSet } from "../lib/cache.js";
+import { checkWildcardDns, normalizeDomain } from "../lib/net.js";
+import { discoverSubdomains, Discovered, SourceReport } from "../lib/sources.js";
+import { clientIp, rateLimit } from "../lib/ratelimit.js";
+import { DomainExpiry, lookupDomainExpiry } from "../lib/whois.js";
 
 export const config = { maxDuration: 60 };
 

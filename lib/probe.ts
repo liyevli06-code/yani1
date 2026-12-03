@@ -3,9 +3,9 @@ import http from "node:http";
 import https from "node:https";
 import type { LookupFunction } from "node:net";
 import type { TLSSocket } from "node:tls";
-import { isPrivateAddress } from "./net";
-import { faviconHash } from "./mmh3";
-import { detectTakeover, TakeoverFinding } from "./takeover";
+import { isPrivateAddress } from "./net.js";
+import { faviconHash } from "./mmh3.js";
+import { detectTakeover, TakeoverFinding } from "./takeover.js";
 
 export type SecurityHeaders = { present: string[]; missing: string[] };
 export type RobotsInfo = { robotsTxt: boolean; sitemapXml: boolean };

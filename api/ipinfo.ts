@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { isIP } from "node:net";
-import { lookupIpInfoBatch } from "../lib/ipinfo";
-import { clientIp, rateLimit } from "../lib/ratelimit";
+import { lookupIpInfoBatch } from "../lib/ipinfo.js";
+import { clientIp, rateLimit } from "../lib/ratelimit.js";
 
 export const config = { maxDuration: 30 };
 

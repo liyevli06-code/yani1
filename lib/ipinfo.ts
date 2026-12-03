@@ -1,4 +1,4 @@
-import { cacheGet, cacheSet } from "./cache";
+import { cacheGet, cacheSet } from "./cache.js";
 
 export type IpInfo = { ip: string; org: string | null; country: string | null; error?: string };
 

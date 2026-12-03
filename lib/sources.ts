@@ -1,6 +1,6 @@
 import dns from "node:dns";
-import { fetchJson, fetchText } from "./net";
-import { COMMON_SUBDOMAINS } from "./wordlist";
+import { fetchJson, fetchText } from "./net.js";
+import { COMMON_SUBDOMAINS } from "./wordlist.js";
 
 export type SourceName =
   | "crt.sh"
